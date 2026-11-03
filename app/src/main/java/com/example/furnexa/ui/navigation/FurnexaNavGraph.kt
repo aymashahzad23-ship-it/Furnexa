@@ -1,14 +1,16 @@
 package com.example.furnexa.ui.navigation
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
+import android.util.Log
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -20,10 +22,12 @@ import com.example.furnexa.ui.admin.AdminFurnitureViewModel
 import com.example.furnexa.ui.auth.AuthState
 import com.example.furnexa.ui.auth.AuthViewModel
 import com.example.furnexa.ui.catalog.FurnitureViewModel
+import com.example.furnexa.ui.chatbot.ChatbotViewModel
 import com.example.furnexa.ui.layout.RoomLayoutViewModel
 import com.example.furnexa.ui.recommendation.RecommendationUiState
 import com.example.furnexa.ui.recommendation.RecommendationViewModel
 import com.example.furnexa.ui.room.RoomConfigViewModel
+import com.example.furnexa.ui.screens.ChatbotScreen
 import com.example.furnexa.ui.screens.FurnitureCatalogueScreen
 import com.example.furnexa.ui.screens.FurnitureDetailScreen
 import com.example.furnexa.ui.screens.LoginScreen
@@ -32,6 +36,7 @@ import com.example.furnexa.ui.screens.RegisterScreen
 import com.example.furnexa.ui.screens.RoomConfigScreen
 import com.example.furnexa.ui.screens.RoomLayoutScreen
 import com.example.furnexa.ui.screens.RoomSummaryScreen
+import com.example.furnexa.ui.screens.UserHomeScreen
 
 sealed class Screen(val route: String) {
     object Login : Screen("login")
@@ -46,13 +51,46 @@ fun FurnexaNavGraph(
     val navController = rememberNavController()
     val authState by viewModel.authState.collectAsState()
 
+    Log.d("FURNEXA_AUTH", "FurnexaNavGraph composing with authState: $authState")
+
     when (authState) {
         is AuthState.Loading -> {
-            Box(
+            Surface(
                 modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
+                color = MaterialTheme.colorScheme.background
             ) {
-                CircularProgressIndicator()
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(24.dp)
+                    ) {
+                        Text(
+                            text = "FURNEXA",
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Furniture Design & Visualization",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(32.dp))
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.height(24.dp))
+                        Button(
+                            onClick = { viewModel.checkSession() },
+                            modifier = Modifier.width(160.dp)
+                        ) {
+                            Text("Retry")
+                        }
+                    }
+                }
             }
         }
         is AuthState.Unauthenticated -> {
@@ -175,8 +213,22 @@ fun AuthenticatedNavGraph(
 
     NavHost(
         navController = navController,
-        startDestination = "catalog"
+        startDestination = "home"
     ) {
+        composable("home") {
+            UserHomeScreen(
+                email = email,
+                authViewModel = authViewModel,
+                onNavigateToCatalog = { navController.navigate("catalog") },
+                onNavigateToRoomConfig = {
+                    roomConfigViewModel.clearError()
+                    navController.navigate("room_config")
+                },
+                onNavigateToChatbot = {
+                    navController.navigate("chatbot")
+                }
+            )
+        }
         composable("catalog") {
             FurnitureCatalogueScreen(
                 email = email,
@@ -216,7 +268,7 @@ fun AuthenticatedNavGraph(
                     navController.navigate("recommendations")
                 },
                 onReturnToCatalog = {
-                    navController.popBackStack("catalog", inclusive = false)
+                    navController.popBackStack("home", inclusive = false)
                 }
             )
         }
@@ -246,6 +298,16 @@ fun AuthenticatedNavGraph(
             RoomLayoutScreen(
                 viewModel = roomLayoutViewModel,
                 onBack = { navController.popBackStack() }
+            )
+        }
+        composable("chatbot") {
+            val chatbotViewModel: ChatbotViewModel = viewModel()
+            ChatbotScreen(
+                viewModel = chatbotViewModel,
+                onBack = { navController.popBackStack() },
+                onItemClick = { furnitureId ->
+                    navController.navigate("detail/$furnitureId")
+                }
             )
         }
     }

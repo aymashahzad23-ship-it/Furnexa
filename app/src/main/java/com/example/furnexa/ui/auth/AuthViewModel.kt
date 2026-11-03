@@ -3,7 +3,10 @@ package com.example.furnexa.ui.auth
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.furnexa.SupabaseConfig
 import com.example.furnexa.data.AuthRepository
+import io.github.jan.supabase.auth.auth
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,19 +36,36 @@ class AuthViewModel(
     fun checkSession() {
         viewModelScope.launch {
             _authState.value = AuthState.Loading
+            Log.d("FURNEXA_AUTH", "Session check started")
             try {
-                if (authRepository.hasActiveSession()) {
+                val hasSession = withTimeoutOrNull(5000L) {
+                    authRepository.hasActiveSession()
+                } ?: false
+
+                if (hasSession) {
                     val email = authRepository.getCurrentUserEmail() ?: "User"
-                    val role = authRepository.getUserRole()
-                    val isAdmin = role == "admin"
-                    Log.d("FurnexaAuth", "checkSession: Active session found for $email. role = $role, isAdmin = $isAdmin")
+                    Log.d("FURNEXA_AUTH", "Current session exists for email: $email")
+                    Log.d("FURNEXA_AUTH", "Role lookup started")
+                    val isAdmin = try {
+                        withTimeoutOrNull(5000L) {
+                            authRepository.isAdminUser()
+                        } ?: false
+                    } catch (e: Exception) {
+                        Log.e("FURNEXA_AUTH", "Role lookup failed during session check, defaulting to isAdmin = false", e)
+                        false
+                    }
+                    Log.d("FURNEXA_AUTH", "Role lookup result: isAdmin = $isAdmin")
                     _authState.value = AuthState.Authenticated(email, isAdmin)
+                    Log.d("FURNEXA_AUTH", "Auth-state transition emitted: Authenticated(email=$email, isAdmin=$isAdmin)")
                 } else {
+                    Log.d("FURNEXA_AUTH", "Current session is missing or timed out")
                     _authState.value = AuthState.Unauthenticated
+                    Log.d("FURNEXA_AUTH", "Auth-state transition emitted: Unauthenticated")
                 }
             } catch (e: Exception) {
-                Log.e("FurnexaAuth", "Session check failed", e)
+                Log.e("FURNEXA_AUTH", "Session check failed", e)
                 _authState.value = AuthState.Unauthenticated
+                Log.d("FURNEXA_AUTH", "Auth-state transition emitted: Unauthenticated (due to exception)")
             }
         }
     }
@@ -54,33 +74,51 @@ class AuthViewModel(
         val trimmedEmail = email.trim()
         if (trimmedEmail.isBlank() || password.isBlank()) {
             _uiState.value = AuthUiState.Error("Email and password cannot be empty.")
+            Log.d("FURNEXA_AUTH", "signIn: Empty credentials validation error.")
             return
         }
+        Log.d("FURNEXA_AUTH", "Login button pressed for user: $trimmedEmail")
         viewModelScope.launch {
-            _authState.value = AuthState.Loading
             _uiState.value = AuthUiState.Loading
             try {
+                Log.d("FURNEXA_AUTH", "Supabase sign-in started")
                 val result = authRepository.signIn(trimmedEmail, password)
                 result.fold(
                     onSuccess = {
+                        Log.d("FURNEXA_AUTH", "Sign-in succeeded")
+                        val hasSession = authRepository.hasActiveSession()
+                        val userId = SupabaseConfig.client.auth.currentSessionOrNull()?.user?.id
+                        Log.d("FURNEXA_AUTH", "Session presence check: hasActiveSession = $hasSession, userId = $userId")
+
+                        if (!hasSession || userId.isNullOrBlank()) {
+                            Log.w("FURNEXA_AUTH", "Sign-in succeeded but active session or user ID is missing!")
+                            _uiState.value = AuthUiState.Error("Sign-in succeeded but session could not be established.")
+                            return@fold
+                        }
+
+                        Log.d("FURNEXA_AUTH", "Role lookup started")
+                        val isAdmin = try {
+                            authRepository.isAdminUser()
+                        } catch (e: Exception) {
+                            Log.e("FURNEXA_AUTH", "Role lookup failed, safely defaulting to regular user (isAdmin = false)", e)
+                            false
+                        }
+                        Log.d("FURNEXA_AUTH", "Role lookup result: isAdmin = $isAdmin")
+
                         val userEmail = authRepository.getCurrentUserEmail() ?: trimmedEmail
-                        val role = authRepository.getUserRole()
-                        val isAdmin = role == "admin"
-                        Log.d("FurnexaAuth", "signIn: User $userEmail signed in successfully. role = $role, isAdmin = $isAdmin")
                         _authState.value = AuthState.Authenticated(userEmail, isAdmin)
+                        Log.d("FURNEXA_AUTH", "Auth-state transition emitted: Authenticated(email=$userEmail, isAdmin=$isAdmin)")
                         _uiState.value = AuthUiState.Idle
                     },
                     onFailure = { throwable ->
                         val errorMessage = throwable.localizedMessage ?: "Sign in failed. Please check your credentials."
-                        Log.e("FurnexaAuth", "Sign in failed: $errorMessage")
-                        _authState.value = AuthState.Unauthenticated
+                        Log.e("FURNEXA_AUTH", "Sign-in failed: $errorMessage", throwable)
                         _uiState.value = AuthUiState.Error(errorMessage)
                     }
                 )
             } catch (e: Exception) {
                 val errorMessage = e.localizedMessage ?: "An unexpected error occurred during sign in."
-                Log.e("FurnexaAuth", "Sign in exception", e)
-                _authState.value = AuthState.Unauthenticated
+                Log.e("FURNEXA_AUTH", "Sign-in exception: $errorMessage", e)
                 _uiState.value = AuthUiState.Error(errorMessage)
             }
         }
@@ -101,42 +139,51 @@ class AuthViewModel(
             return
         }
 
+        Log.d("FURNEXA_AUTH", "Register button pressed for user: $trimmedEmail")
         viewModelScope.launch {
-            _authState.value = AuthState.Loading
             _uiState.value = AuthUiState.Loading
             try {
+                Log.d("FURNEXA_AUTH", "Supabase sign-up started")
                 val result = authRepository.signUp(trimmedEmail, password)
                 result.fold(
                     onSuccess = {
+                        Log.d("FURNEXA_AUTH", "Sign-up succeeded")
                         if (authRepository.hasActiveSession()) {
+                            Log.d("FURNEXA_AUTH", "Active session exists after sign-up")
+                            Log.d("FURNEXA_AUTH", "Role lookup started")
+                            val isAdmin = try {
+                                authRepository.isAdminUser()
+                            } catch (e: Exception) {
+                                Log.e("FURNEXA_AUTH", "Role lookup failed on sign-up, defaulting to isAdmin = false", e)
+                                false
+                            }
+                            Log.d("FURNEXA_AUTH", "Role lookup result: isAdmin = $isAdmin")
+
                             val userEmail = authRepository.getCurrentUserEmail() ?: trimmedEmail
-                            val role = authRepository.getUserRole()
-                            val isAdmin = role == "admin"
-                            Log.d("FurnexaAuth", "signUp: User $userEmail signed up and active. role = $role, isAdmin = $isAdmin")
                             _authState.value = AuthState.Authenticated(userEmail, isAdmin)
+                            Log.d("FURNEXA_AUTH", "Auth-state transition emitted: Authenticated(email=$userEmail, isAdmin=$isAdmin)")
                             _uiState.value = AuthUiState.Success("Registration successful!")
                         } else {
-                            _authState.value = AuthState.Unauthenticated
-                            _uiState.value = AuthUiState.Success("Registration successful! Please check your email to confirm your account, then log in.")
+                            Log.d("FURNEXA_AUTH", "Email confirmation required after sign-up (no active session)")
+                            _uiState.value = AuthUiState.Success("Account created. Please confirm your email before logging in.")
                         }
                     },
                     onFailure = { throwable ->
                         val errorMessage = throwable.localizedMessage ?: "Registration failed. Please try again."
-                        Log.e("FurnexaAuth", "Registration failed: $errorMessage")
-                        _authState.value = AuthState.Unauthenticated
+                        Log.e("FURNEXA_AUTH", "Sign-up failed: $errorMessage", throwable)
                         _uiState.value = AuthUiState.Error(errorMessage)
                     }
                 )
             } catch (e: Exception) {
                 val errorMessage = e.localizedMessage ?: "An unexpected error occurred during registration."
-                Log.e("FurnexaAuth", "Registration exception", e)
-                _authState.value = AuthState.Unauthenticated
+                Log.e("FURNEXA_AUTH", "Sign-up exception: $errorMessage", e)
                 _uiState.value = AuthUiState.Error(errorMessage)
             }
         }
     }
 
     fun signOut() {
+        Log.d("FURNEXA_AUTH", "Sign-out requested")
         viewModelScope.launch {
             _authState.value = AuthState.Loading
             _uiState.value = AuthUiState.Loading
@@ -144,19 +191,20 @@ class AuthViewModel(
                 val result = authRepository.signOut()
                 result.fold(
                     onSuccess = {
-                        Log.d("FurnexaAuth", "signOut: User signed out successfully.")
+                        Log.d("FURNEXA_AUTH", "Sign-out succeeded")
                         _authState.value = AuthState.Unauthenticated
                         _uiState.value = AuthUiState.Idle
+                        Log.d("FURNEXA_AUTH", "Auth-state transition emitted: Unauthenticated")
                     },
                     onFailure = { throwable ->
                         val errorMessage = throwable.localizedMessage ?: "Sign out failed."
-                        Log.e("FurnexaAuth", "Sign out failed", throwable)
+                        Log.e("FURNEXA_AUTH", "Sign-out failed", throwable)
                         _authState.value = AuthState.Unauthenticated
                         _uiState.value = AuthUiState.Error(errorMessage)
                     }
                 )
             } catch (e: Exception) {
-                Log.e("FurnexaAuth", "Sign out exception", e)
+                Log.e("FURNEXA_AUTH", "Sign-out exception", e)
                 _authState.value = AuthState.Unauthenticated
                 _uiState.value = AuthUiState.Error(e.localizedMessage ?: "Sign out failed.")
             }
