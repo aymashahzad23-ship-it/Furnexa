@@ -1,8 +1,9 @@
 package com.example.furnexa
 
-import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.storage.Storage
 
 object SupabaseConfig {
     /**
@@ -23,6 +24,7 @@ object SupabaseConfig {
         ) {
             install(Auth)
             install(Postgrest)
+            install(Storage)
         }
     }
 }

@@ -23,6 +23,15 @@ class AdminFurnitureViewModel(
     private val repository: FurnitureRepository = FurnitureRepository()
 ) : ViewModel() {
 
+    private val userUploadsRepository = com.example.furnexa.data.UserUploadsRepository()
+
+    suspend fun uploadFurnitureImage(
+        context: android.content.Context,
+        uri: android.net.Uri
+    ): Result<String> {
+        return userUploadsRepository.uploadFurnitureImage(context, uri)
+    }
+
     private val _uiState = MutableStateFlow<AdminUiState>(AdminUiState.Loading)
     val uiState: StateFlow<AdminUiState> = _uiState.asStateFlow()
 

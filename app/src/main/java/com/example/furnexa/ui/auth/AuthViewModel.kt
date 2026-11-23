@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import com.example.furnexa.SupabaseConfig
 import com.example.furnexa.data.AuthRepository
 import io.github.jan.supabase.auth.auth
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,6 +16,29 @@ sealed interface AuthUiState {
     object Loading : AuthUiState
     data class Success(val message: String) : AuthUiState
     data class Error(val message: String) : AuthUiState
+}
+
+fun getDetailedErrorMessage(throwable: Throwable, defaultMsg: String): String {
+    val msg = throwable.message ?: throwable.localizedMessage
+    return if (!msg.isNullOrBlank()) {
+        when {
+            msg.contains(
+                "Unable to resolve host",
+                ignoreCase = true
+            ) || msg.contains("UnresolvedAddressException", ignoreCase = true) ->
+                "Network error: Unable to connect to Supabase. Please check your internet connection or emulator network."
+
+            msg.contains("timeout", ignoreCase = true) ->
+                "Request timed out. Please check your network connection."
+
+            msg.contains("Invalid login credentials", ignoreCase = true) ->
+                "Invalid email or password. Please check your credentials."
+
+            else -> "$defaultMsg: $msg (${throwable::class.simpleName})"
+        }
+    } else {
+        "$defaultMsg (${throwable::class.simpleName})"
+    }
 }
 
 class AuthViewModel(
@@ -38,7 +60,7 @@ class AuthViewModel(
             _authState.value = AuthState.Loading
             Log.d("FURNEXA_AUTH", "Session check started")
             try {
-                val hasSession = withTimeoutOrNull(5000L) {
+                val hasSession = kotlinx.coroutines.withTimeoutOrNull(5000L) {
                     authRepository.hasActiveSession()
                 } ?: false
 
@@ -47,7 +69,7 @@ class AuthViewModel(
                     Log.d("FURNEXA_AUTH", "Current session exists for email: $email")
                     Log.d("FURNEXA_AUTH", "Role lookup started")
                     val isAdmin = try {
-                        withTimeoutOrNull(5000L) {
+                        kotlinx.coroutines.withTimeoutOrNull(5000L) {
                             authRepository.isAdminUser()
                         } ?: false
                     } catch (e: Exception) {
@@ -111,13 +133,14 @@ class AuthViewModel(
                         _uiState.value = AuthUiState.Idle
                     },
                     onFailure = { throwable ->
-                        val errorMessage = throwable.localizedMessage ?: "Sign in failed. Please check your credentials."
+                        val errorMessage = getDetailedErrorMessage(throwable, "Sign in failed")
                         Log.e("FURNEXA_AUTH", "Sign-in failed: $errorMessage", throwable)
                         _uiState.value = AuthUiState.Error(errorMessage)
                     }
                 )
             } catch (e: Exception) {
-                val errorMessage = e.localizedMessage ?: "An unexpected error occurred during sign in."
+                val errorMessage =
+                    getDetailedErrorMessage(e, "An unexpected error occurred during sign in")
                 Log.e("FURNEXA_AUTH", "Sign-in exception: $errorMessage", e)
                 _uiState.value = AuthUiState.Error(errorMessage)
             }
@@ -169,13 +192,14 @@ class AuthViewModel(
                         }
                     },
                     onFailure = { throwable ->
-                        val errorMessage = throwable.localizedMessage ?: "Registration failed. Please try again."
+                        val errorMessage = getDetailedErrorMessage(throwable, "Registration failed")
                         Log.e("FURNEXA_AUTH", "Sign-up failed: $errorMessage", throwable)
                         _uiState.value = AuthUiState.Error(errorMessage)
                     }
                 )
             } catch (e: Exception) {
-                val errorMessage = e.localizedMessage ?: "An unexpected error occurred during registration."
+                val errorMessage =
+                    getDetailedErrorMessage(e, "An unexpected error occurred during registration")
                 Log.e("FURNEXA_AUTH", "Sign-up exception: $errorMessage", e)
                 _uiState.value = AuthUiState.Error(errorMessage)
             }
@@ -197,16 +221,17 @@ class AuthViewModel(
                         Log.d("FURNEXA_AUTH", "Auth-state transition emitted: Unauthenticated")
                     },
                     onFailure = { throwable ->
-                        val errorMessage = throwable.localizedMessage ?: "Sign out failed."
-                        Log.e("FURNEXA_AUTH", "Sign-out failed", throwable)
+                        val errorMessage = getDetailedErrorMessage(throwable, "Sign out failed")
+                        Log.e("FURNEXA_AUTH", "Sign-out failed: $errorMessage", throwable)
                         _authState.value = AuthState.Unauthenticated
                         _uiState.value = AuthUiState.Error(errorMessage)
                     }
                 )
             } catch (e: Exception) {
-                Log.e("FURNEXA_AUTH", "Sign-out exception", e)
+                val errorMessage = getDetailedErrorMessage(e, "Sign out failed")
+                Log.e("FURNEXA_AUTH", "Sign-out exception: $errorMessage", e)
                 _authState.value = AuthState.Unauthenticated
-                _uiState.value = AuthUiState.Error(e.localizedMessage ?: "Sign out failed.")
+                _uiState.value = AuthUiState.Error(errorMessage)
             }
         }
     }

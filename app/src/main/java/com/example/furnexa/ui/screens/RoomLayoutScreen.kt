@@ -1,15 +1,38 @@
 package com.example.furnexa.ui.screens
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -26,7 +49,8 @@ import com.example.furnexa.ui.layout.RoomLayoutViewModel
 @Composable
 fun RoomLayoutScreen(
     viewModel: RoomLayoutViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onNavigateTo3D: (Int) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
@@ -218,7 +242,7 @@ fun RoomLayoutScreen(
                 // Compact Legend / Placed Items List
                 if (state.placedItems.isNotEmpty()) {
                     Text(
-                        text = "Placed Furniture Legend:",
+                        text = "Placed Furniture (Tap to View in 3D):",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -230,8 +254,15 @@ fun RoomLayoutScreen(
                             val placed = state.placedItems[index]
                             val badgeColor = furnitureColors[index % furnitureColors.size]
                             AssistChip(
-                                onClick = {},
-                                label = { Text("${placed.furniture.name} (${placed.widthCm.toInt()}x${placed.depthCm.toInt()}cm)") },
+                                onClick = { onNavigateTo3D(placed.furniture.id) },
+                                label = { Text(placed.furniture.name) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Visibility,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
                                 colors = AssistChipDefaults.assistChipColors(containerColor = badgeColor.copy(alpha = 0.2f))
                             )
                         }

@@ -1,12 +1,24 @@
 package com.example.furnexa.ui.navigation
 
 import android.util.Log
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -15,12 +27,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.example.furnexa.SupabaseConfig
 import com.example.furnexa.ui.admin.AdminDashboardScreen
 import com.example.furnexa.ui.admin.AdminFurnitureFormScreen
 import com.example.furnexa.ui.admin.AdminFurnitureListScreen
 import com.example.furnexa.ui.admin.AdminFurnitureViewModel
 import com.example.furnexa.ui.auth.AuthState
 import com.example.furnexa.ui.auth.AuthViewModel
+import com.example.furnexa.ui.catalog.CatalogUiState
 import com.example.furnexa.ui.catalog.FurnitureViewModel
 import com.example.furnexa.ui.chatbot.ChatbotViewModel
 import com.example.furnexa.ui.layout.RoomLayoutViewModel
@@ -28,6 +42,7 @@ import com.example.furnexa.ui.recommendation.RecommendationUiState
 import com.example.furnexa.ui.recommendation.RecommendationViewModel
 import com.example.furnexa.ui.room.RoomConfigViewModel
 import com.example.furnexa.ui.screens.ChatbotScreen
+import com.example.furnexa.ui.screens.Furniture3DViewerScreen
 import com.example.furnexa.ui.screens.FurnitureCatalogueScreen
 import com.example.furnexa.ui.screens.FurnitureDetailScreen
 import com.example.furnexa.ui.screens.LoginScreen
@@ -37,6 +52,9 @@ import com.example.furnexa.ui.screens.RoomConfigScreen
 import com.example.furnexa.ui.screens.RoomLayoutScreen
 import com.example.furnexa.ui.screens.RoomSummaryScreen
 import com.example.furnexa.ui.screens.UserHomeScreen
+import com.example.furnexa.ui.screens.UserUploadsScreen
+import com.example.furnexa.ui.uploads.UserUploadsViewModel
+import io.github.jan.supabase.auth.auth
 
 sealed class Screen(val route: String) {
     object Login : Screen("login")
@@ -210,6 +228,8 @@ fun AuthenticatedNavGraph(
     val furnitureViewModel: FurnitureViewModel = viewModel()
     val roomConfigViewModel: RoomConfigViewModel = viewModel()
     val roomLayoutViewModel: RoomLayoutViewModel = viewModel()
+    val userUploadsViewModel: UserUploadsViewModel = viewModel()
+    val userId = SupabaseConfig.client.auth.currentUserOrNull()?.id ?: email
 
     NavHost(
         navController = navController,
@@ -226,7 +246,18 @@ fun AuthenticatedNavGraph(
                 },
                 onNavigateToChatbot = {
                     navController.navigate("chatbot")
+                },
+                onNavigateToUploads = {
+                    navController.navigate("user_uploads")
                 }
+            )
+        }
+        composable("user_uploads") {
+            UserUploadsScreen(
+                email = email,
+                userId = userId,
+                viewModel = userUploadsViewModel,
+                onBack = { navController.popBackStack() }
             )
         }
         composable("catalog") {
@@ -234,6 +265,7 @@ fun AuthenticatedNavGraph(
                 email = email,
                 viewModel = furnitureViewModel,
                 authViewModel = authViewModel,
+                onBack = { navController.popBackStack() },
                 onItemClick = { furnitureId ->
                     navController.navigate("detail/$furnitureId")
                 },
@@ -248,6 +280,25 @@ fun AuthenticatedNavGraph(
             FurnitureDetailScreen(
                 furnitureId = furnitureId,
                 viewModel = furnitureViewModel,
+                onBack = { navController.popBackStack() },
+                onNavigateTo3D = { id ->
+                    navController.navigate("viewer3d/$id")
+                }
+            )
+        }
+        composable("viewer3d/{furnitureId}") { backStackEntry ->
+            val furnitureId = backStackEntry.arguments?.getString("furnitureId")?.toIntOrNull() ?: 0
+            val uiState by furnitureViewModel.uiState.collectAsState()
+            val item = remember(uiState, furnitureId) {
+                if (uiState is CatalogUiState.Success) {
+                    (uiState as CatalogUiState.Success).items.find { it.id == furnitureId }
+                } else {
+                    null
+                }
+            }
+            Furniture3DViewerScreen(
+                furnitureName = item?.name ?: "Furniture",
+                modelUrl = item?.model3dUrl ?: "",
                 onBack = { navController.popBackStack() }
             )
         }
@@ -297,13 +348,17 @@ fun AuthenticatedNavGraph(
         composable("room_layout") {
             RoomLayoutScreen(
                 viewModel = roomLayoutViewModel,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onNavigateTo3D = { id ->
+                    navController.navigate("viewer3d/$id")
+                }
             )
         }
         composable("chatbot") {
             val chatbotViewModel: ChatbotViewModel = viewModel()
             ChatbotScreen(
                 viewModel = chatbotViewModel,
+                userId = userId,
                 onBack = { navController.popBackStack() },
                 onItemClick = { furnitureId ->
                     navController.navigate("detail/$furnitureId")

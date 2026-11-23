@@ -27,6 +27,14 @@ class RecommendationRequest(BaseModel):
     dimensions: Optional[dict] = None
     mpi_processes: Optional[int] = DEFAULT_PROCESSES
 
+class ChatRequest(BaseModel):
+    message: str
+    room_type: Optional[str] = "Living Room"
+    style: Optional[str] = "Modern"
+    budget: Optional[int] = 150000
+    colour: Optional[str] = None
+    mpi_processes: Optional[int] = DEFAULT_PROCESSES
+
 class FurnitureRecord(BaseModel):
     id: int
     name: str
@@ -46,6 +54,11 @@ class FurnitureRecord(BaseModel):
 class RecommendationResponse(BaseModel):
     recommendations: List[FurnitureRecord]
     message: str
+    mpi_processes_used: int
+
+class ChatResponse(BaseModel):
+    reply: str
+    recommendations: List[FurnitureRecord]
     mpi_processes_used: int
 
 def fetch_supabase_furniture() -> List[dict]:
@@ -119,6 +132,28 @@ def get_recommendations(req: RecommendationRequest):
         recommendations=ranked_items,
         message=f"Successfully generated {len(ranked_items)} ranked recommendations using MS-MPI / Supabase.",
         mpi_processes_used=processes
+    )
+
+@app.post("/chat", response_model=ChatResponse)
+def chat_endpoint(req: ChatRequest):
+    logger.info(f"Received chat request: message='{req.message}', room_type={req.room_type}, budget={req.budget}")
+
+    # Reuse recommendation logic
+    rec_req = RecommendationRequest(
+        room_type=req.room_type,
+        style=req.style,
+        budget=req.budget,
+        colour=req.colour,
+        mpi_processes=req.mpi_processes
+    )
+    rec_res = get_recommendations(rec_req)
+
+    reply_text = f"Based on your request ('{req.message}'), I analyzed your room type ({req.room_type}) and budget (PKR {req.budget}). {rec_res.message}"
+
+    return ChatResponse(
+        reply=reply_text,
+        recommendations=rec_res.recommendations,
+        mpi_processes_used=rec_res.mpi_processes_used
     )
 
 @app.get("/health")
