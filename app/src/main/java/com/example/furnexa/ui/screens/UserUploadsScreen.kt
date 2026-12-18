@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,9 +23,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,6 +38,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -48,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -64,11 +69,12 @@ fun UserUploadsScreen(
     userId: String,
     viewModel: UserUploadsViewModel = viewModel(),
     onBack: () -> Unit,
-    onSelectRoomImageForChat: ((String) -> Unit)? = null
+    onNavigateToAnalysis: () -> Unit
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     val uploads by viewModel.userUploads.collectAsState()
+    val isAnalyzing by viewModel.isAnalyzing.collectAsState()
 
     var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
 
@@ -90,19 +96,23 @@ fun UserUploadsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Room Photograph Upload") },
+                title = {
+                    Text(
+                        "Room Photograph Upload",
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
         }
     ) { paddingValues ->
@@ -111,21 +121,23 @@ fun UserUploadsScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
                         text = "Upload Room Photograph",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -168,6 +180,7 @@ fun UserUploadsScreen(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                 )
                             },
+                            shape = MaterialTheme.shapes.large,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(
@@ -195,7 +208,6 @@ fun UserUploadsScreen(
                                 )
                             }
                         }
-
                         is UploadUiState.Success -> {
                             Text(
                                 text = state.message,
@@ -204,7 +216,6 @@ fun UserUploadsScreen(
                                 fontWeight = FontWeight.Bold
                             )
                         }
-
                         is UploadUiState.Error -> {
                             Text(
                                 text = state.message,
@@ -212,7 +223,6 @@ fun UserUploadsScreen(
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         }
-
                         else -> {}
                     }
 
@@ -225,6 +235,8 @@ fun UserUploadsScreen(
                             }
                         },
                         enabled = selectedImageUri != null && uiState !is UploadUiState.Uploading,
+                        shape = MaterialTheme.shapes.large,
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(imageVector = Icons.Default.CloudUpload, contentDescription = null)
@@ -237,9 +249,10 @@ fun UserUploadsScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Your Uploaded Room Photographs:",
+                text = "Your Uploaded Room Photographs (Tap to Analyze with AI):",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
             )
 
             val roomUploads = uploads.filter { it.imageType.equals("room", ignoreCase = true) }
@@ -250,6 +263,26 @@ fun UserUploadsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
+                if (isAnalyzing) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(28.dp),
+                            strokeWidth = 2.5.dp
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            "Analyzing room photograph with AI Vision...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -257,7 +290,14 @@ fun UserUploadsScreen(
                     items(roomUploads) { upload ->
                         Card(
                             modifier = Modifier
-                                .size(140.dp)
+                                .size(150.dp)
+                                .clickable(enabled = !isAnalyzing) {
+                                    viewModel.analyzeRoom(upload.imageUrl) { _ ->
+                                        onNavigateToAnalysis()
+                                    }
+                                },
+                            shape = MaterialTheme.shapes.large,
+                            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
                         ) {
                             Box(modifier = Modifier.fillMaxSize()) {
                                 AsyncImage(
@@ -266,6 +306,32 @@ fun UserUploadsScreen(
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
                                 )
+                                Surface(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth(),
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(4.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.secondary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            "Analyze AI",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

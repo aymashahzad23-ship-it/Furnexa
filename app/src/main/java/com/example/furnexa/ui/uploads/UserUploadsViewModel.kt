@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.furnexa.data.AnalyzeRoomResponse
+import com.example.furnexa.data.RecommendationApiService
 import com.example.furnexa.data.UserUpload
 import com.example.furnexa.data.UserUploadsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,11 +24,19 @@ class UserUploadsViewModel(
     private val repository: UserUploadsRepository = UserUploadsRepository()
 ) : ViewModel() {
 
+    private val apiService = RecommendationApiService()
+
     private val _uiState = MutableStateFlow<UploadUiState>(UploadUiState.Idle)
     val uiState: StateFlow<UploadUiState> = _uiState.asStateFlow()
 
     private val _userUploads = MutableStateFlow<List<UserUpload>>(emptyList())
     val userUploads: StateFlow<List<UserUpload>> = _userUploads.asStateFlow()
+
+    private val _isAnalyzing = MutableStateFlow(false)
+    val isAnalyzing: StateFlow<Boolean> = _isAnalyzing.asStateFlow()
+
+    private val _analysisResult = MutableStateFlow<AnalyzeRoomResponse?>(null)
+    val analysisResult: StateFlow<AnalyzeRoomResponse?> = _analysisResult.asStateFlow()
 
     fun uploadImage(context: Context, userId: String, imageType: String, uri: Uri) {
         viewModelScope.launch {
@@ -49,6 +59,24 @@ class UserUploadsViewModel(
             repository.getUserUploads(userId).onSuccess { list ->
                 _userUploads.value = list
             }
+        }
+    }
+
+    fun analyzeRoom(imageUrl: String, onSuccess: (AnalyzeRoomResponse) -> Unit) {
+        viewModelScope.launch {
+            _isAnalyzing.value = true
+            apiService.analyzeRoom(imageUrl).fold(
+                onSuccess = { res ->
+                    _analysisResult.value = res
+                    _isAnalyzing.value = false
+                    onSuccess(res)
+                },
+                onFailure = { err ->
+                    _isAnalyzing.value = false
+                    _uiState.value =
+                        UploadUiState.Error(err.localizedMessage ?: "AI room analysis failed.")
+                }
+            )
         }
     }
 

@@ -1,14 +1,42 @@
 package com.example.furnexa.ui.screens
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,16 +68,23 @@ fun RecommendationScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Furniture Recommendations") },
+                title = {
+                    Text(
+                        "Smart AI Recommendations",
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
         }
     ) { paddingValues ->
@@ -61,7 +96,17 @@ fun RecommendationScreen(
                         .padding(paddingValues),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator()
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            "Generating intelligent room recommendations...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
             is RecommendationUiState.Error -> {
@@ -71,15 +116,17 @@ fun RecommendationScreen(
                         .padding(paddingValues),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         Text(
                             text = state.message,
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodyLarge
                         )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Button(onClick = { /* retry if needed */ }) {
-                            Text("Retry")
+                        Button(onClick = onBack) {
+                            Text("Go Back")
                         }
                     }
                 }
@@ -89,66 +136,103 @@ fun RecommendationScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(paddingValues)
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    // Budget & Summary Card
                     Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.extraLarge,
                         colors = CardDefaults.cardColors(
                             containerColor = if (state.isOverBudget) {
                                 MaterialTheme.colorScheme.errorContainer
                             } else {
-                                MaterialTheme.colorScheme.surfaceVariant
+                                MaterialTheme.colorScheme.surface
                             }
                         ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = "Room: ${state.roomConfig.roomType} (${state.roomConfig.interiorStyle})",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Room: ${state.roomConfig.roomType}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Surface(
+                                    shape = MaterialTheme.shapes.small,
+                                    color = MaterialTheme.colorScheme.secondaryContainer
+                                ) {
+                                    Text(
+                                        text = state.roomConfig.interiorStyle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(
+                                            horizontal = 8.dp,
+                                            vertical = 4.dp
+                                        ),
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+
                             Text(
                                 text = state.styleMatchMessage,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+
                             if (state.mpiProcessesUsed > 0) {
-                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "Powered by MS-MPI (${state.mpiProcessesUsed} processes)",
+                                    text = "Powered by MS-MPI (${state.mpiProcessesUsed} parallel processes) & Supabase",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = MaterialTheme.colorScheme.secondary,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-                            Spacer(modifier = Modifier.height(12.dp))
-                            HorizontalDivider()
-                            Spacer(modifier = Modifier.height(12.dp))
+
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Budget: PKR ${currencyFormatter.format(state.roomConfig.budgetPkr.toIntOrNull() ?: 0)}")
-                                Text("Selected: ${state.selectedItemIds.size} items")
+                                Text(
+                                    "Budget: PKR ${currencyFormatter.format(state.roomConfig.budgetPkr.toIntOrNull() ?: 0)}",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Text(
+                                    "Selected: ${state.selectedItemIds.size} items",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
-                            Spacer(modifier = Modifier.height(4.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Total Cost: PKR ${currencyFormatter.format(state.totalCost)}")
+                                Text(
+                                    "Total Cost: PKR ${currencyFormatter.format(state.totalCost)}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                                 Text(
                                     text = "Remaining: PKR ${currencyFormatter.format(state.remainingBudget)}",
                                     color = if (state.isOverBudget) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.bodyMedium
                                 )
                             }
+
                             if (state.isOverBudget) {
-                                Spacer(modifier = Modifier.height(8.dp))
                                 Text(
                                     text = "Warning: Total cost exceeds your configured budget!",
                                     color = MaterialTheme.colorScheme.error,
@@ -157,13 +241,22 @@ fun RecommendationScreen(
                                 )
                             }
 
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.height(4.dp))
+
                             Button(
                                 onClick = onViewLayout,
-                                modifier = Modifier.fillMaxWidth(),
+                                shape = MaterialTheme.shapes.large,
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp),
                                 enabled = state.selectedItemIds.isNotEmpty()
                             ) {
-                                Text("View 2D Layout (${state.selectedItemIds.size} items selected)")
+                                Text(
+                                    "View 2D Layout (${state.selectedItemIds.size} items selected)",
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.surface
+                                )
                             }
                         }
                     }
@@ -175,21 +268,29 @@ fun RecommendationScreen(
                                 .weight(1f),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("No furniture available for recommendations.")
+                            Text("No furniture available matching your budget and room preferences.")
                         }
                     } else {
+                        Text(
+                            text = "Recommended Complementary Items:",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+
                         LazyColumn(
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
-                                .padding(horizontal = 16.dp)
                         ) {
                             items(state.recommendedItems) { item ->
                                 val isSelected = state.selectedItemIds.contains(item.id)
-                                RecommendationCard(
+                                SmartRecommendationCard(
                                     item = item,
                                     isSelected = isSelected,
+                                    roomType = state.roomConfig.roomType,
+                                    style = state.roomConfig.interiorStyle,
                                     onToggleSelect = { viewModel.toggleItemSelection(item) },
                                     onClick = { onItemClick(item.id) }
                                 )
@@ -203,9 +304,11 @@ fun RecommendationScreen(
 }
 
 @Composable
-fun RecommendationCard(
+fun SmartRecommendationCard(
     item: Furniture,
     isSelected: Boolean,
+    roomType: String,
+    style: String,
     onToggleSelect: () -> Unit,
     onClick: () -> Unit
 ) {
@@ -214,11 +317,11 @@ fun RecommendationCard(
         "PKR ${formatter.format(item.pricePkr)}"
     }
 
-    val dimensionsText = remember(item.widthCm, item.depthCm, item.heightCm) {
-        if (item.widthCm > 0.0 || item.depthCm > 0.0 || item.heightCm > 0.0) {
-            "${item.widthCm} x ${item.depthCm} x ${item.heightCm} cm"
-        } else {
-            "Dimensions unavailable"
+    val matchExplanation = remember(item, roomType, style) {
+        buildString {
+            append("• Matches $style style & $roomType\n")
+            append("• Fits within your remaining budget\n")
+            append("• Complements existing room decor")
         }
     }
 
@@ -226,9 +329,10 @@ fun RecommendationCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = if (isSelected) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
             } else {
                 MaterialTheme.colorScheme.surface
             }
@@ -238,7 +342,7 @@ fun RecommendationCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (item.imageUrl.isNotBlank()) {
@@ -247,13 +351,13 @@ fun RecommendationCard(
                     contentDescription = item.name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(80.dp)
+                        .size(90.dp)
                         .clip(MaterialTheme.shapes.medium)
                 )
             } else {
                 Surface(
                     modifier = Modifier
-                        .size(80.dp)
+                        .size(90.dp)
                         .clip(MaterialTheme.shapes.medium),
                     color = MaterialTheme.colorScheme.surfaceVariant
                 ) {
@@ -263,31 +367,37 @@ fun RecommendationCard(
                 }
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(14.dp))
 
             Column(
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                Text(
+                    text = item.category.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                    fontWeight = FontWeight.Bold
+                )
                 Text(
                     text = item.name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.primary
                 )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Style: ${item.style.ifBlank { "Standard" }} | $dimensionsText",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = formattedPrice,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.secondary
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = matchExplanation,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 

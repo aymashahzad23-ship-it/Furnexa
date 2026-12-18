@@ -56,7 +56,8 @@ class CatalogueRecommendationService : RecommendationService {
             Pair(item, Pair(score, reasons))
         }.sortedByDescending { it.second.first }
 
-        val matched = scoredItems.filter { it.second.first > 0 }.map { it.first }
+        val matched =
+            scoredItems.filter { it.second.first > 0 }.map { it.first }.distinctBy { it.id }
 
         val currencyFormatter = java.text.NumberFormat.getNumberInstance(java.util.Locale.US)
         val textBuilder = StringBuilder()
@@ -64,7 +65,7 @@ class CatalogueRecommendationService : RecommendationService {
         val recommendedList: List<Furniture>
         if (matched.isNotEmpty()) {
             textBuilder.append("Based on your requirements, I found these matching furniture items in our catalogue:")
-            recommendedList = matched.take(5)
+            recommendedList = matched.take(5).distinctBy { it.id }
             for (item in recommendedList) {
                 val itemReasons =
                     scoredItems.find { it.first.id == item.id }?.second?.second?.joinToString(", ")
@@ -81,6 +82,7 @@ class CatalogueRecommendationService : RecommendationService {
         } else {
             val closest =
                 catalog.sortedBy { kotlin.math.abs(it.pricePkr - (budgetLimit ?: 100000)) }.take(3)
+                    .distinctBy { it.id }
             recommendedList = closest
             if (closest.isNotEmpty()) {
                 textBuilder.append("I couldn't find an exact match for your specific criteria, but here are the closest available alternatives from our catalogue:")

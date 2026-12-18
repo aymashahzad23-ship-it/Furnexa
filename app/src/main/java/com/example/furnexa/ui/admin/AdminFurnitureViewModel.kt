@@ -47,7 +47,9 @@ class AdminFurnitureViewModel(
             _uiState.value = AdminUiState.Loading
             repository.getFurnitureList().fold(
                 onSuccess = { list ->
-                    _uiState.value = AdminUiState.Success(items = list, totalCount = list.size)
+                    val deduped = list.distinctBy { it.id }
+                    _uiState.value =
+                        AdminUiState.Success(items = deduped, totalCount = deduped.size)
                 },
                 onFailure = { err ->
                     _uiState.value = AdminUiState.Error(err.localizedMessage ?: "Failed to load furniture records.")
@@ -112,7 +114,21 @@ class AdminFurnitureViewModel(
                     onSuccess()
                 },
                 onFailure = { err ->
-                    _operationMessage.value = err.localizedMessage ?: "Failed to add furniture. Ensure you have admin permissions."
+                    val errorMsg = err.localizedMessage ?: ""
+                    val friendlyMsg =
+                        if (errorMsg.contains("23505") || errorMsg.contains("duplicate key") || errorMsg.contains(
+                                "unique constraint",
+                                ignoreCase = true
+                            ) || errorMsg.contains(
+                                "furniture_name_category_unique",
+                                ignoreCase = true
+                            )
+                        ) {
+                            "A furniture item with this name and category already exists in the catalogue."
+                        } else {
+                            errorMsg.ifBlank { "Failed to add furniture. Ensure you have admin permissions." }
+                        }
+                    _operationMessage.value = friendlyMsg
                 }
             )
         }
@@ -175,7 +191,21 @@ class AdminFurnitureViewModel(
                     onSuccess()
                 },
                 onFailure = { err ->
-                    _operationMessage.value = err.localizedMessage ?: "Failed to update furniture. Ensure you have admin permissions."
+                    val errorMsg = err.localizedMessage ?: ""
+                    val friendlyMsg =
+                        if (errorMsg.contains("23505") || errorMsg.contains("duplicate key") || errorMsg.contains(
+                                "unique constraint",
+                                ignoreCase = true
+                            ) || errorMsg.contains(
+                                "furniture_name_category_unique",
+                                ignoreCase = true
+                            )
+                        ) {
+                            "A furniture item with this name and category already exists in the catalogue."
+                        } else {
+                            errorMsg.ifBlank { "Failed to update furniture. Ensure you have admin permissions." }
+                        }
+                    _operationMessage.value = friendlyMsg
                 }
             )
         }

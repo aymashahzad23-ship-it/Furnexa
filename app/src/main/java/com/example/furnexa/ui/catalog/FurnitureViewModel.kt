@@ -97,4 +97,17 @@ class FurnitureViewModel(
             )
         }
     }
+
+    fun sortBy(sortType: String) {
+        val currentState = _uiState.value
+        if (currentState is CatalogUiState.Success) {
+            val sortedItems = when (sortType) {
+                "Price: Low to High" -> currentState.items.sortedBy { it.pricePkr }
+                "Price: High to Low" -> currentState.items.sortedByDescending { it.pricePkr }
+                "Name: A to Z" -> currentState.items.sortedBy { it.name }
+                else -> currentState.items
+            }
+            _uiState.value = currentState.copy(items = sortedItems)
+        }
+    }
 }

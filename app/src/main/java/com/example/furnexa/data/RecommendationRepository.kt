@@ -22,10 +22,16 @@ class RecommendationRepository(
 
         val apiResult = apiService.getRecommendations(request)
         if (apiResult.isSuccess) {
+            val response = apiResult.getOrNull()
+            if (response != null) {
+                val deduped = response.recommendations.distinctBy { it.id }
+                return Result.success(response.copy(recommendations = deduped))
+            }
             return apiResult
         } else {
             val localCatalog = furnitureRepository.getFurnitureList().getOrDefault(emptyList())
-            val filtered = localCatalog.filter { it.pricePkr <= budget }
+                .distinctBy { it.id }
+            val filtered = localCatalog.filter { it.pricePkr <= budget }.distinctBy { it.id }
             return Result.success(
                 RecommendationApiResponse(
                     recommendations = filtered,

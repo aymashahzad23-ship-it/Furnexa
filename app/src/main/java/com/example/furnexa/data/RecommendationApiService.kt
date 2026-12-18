@@ -11,7 +11,32 @@ import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+
+@Serializable
+data class AnalyzeRoomRequest(
+    @SerialName("image_url") val imageUrl: String
+)
+
+@Serializable
+data class DetectedFurnitureItemDto(
+    @SerialName("furniture_name") val furnitureName: String,
+    @SerialName("category") val category: String,
+    @SerialName("confidence") val confidence: Double
+)
+
+@Serializable
+data class AnalyzeRoomResponse(
+    @SerialName("room_type") val roomType: String,
+    @SerialName("detected_furniture") val detectedFurniture: List<DetectedFurnitureItemDto>,
+    @SerialName("dominant_colours") val dominantColours: List<String>,
+    @SerialName("estimated_style") val estimatedStyle: String,
+    @SerialName("visible_room_features") val visibleRoomFeatures: List<String>,
+    @SerialName("analysis_confidence") val analysisConfidence: Double,
+    @SerialName("additional_observations") val additionalObservations: String
+)
 
 class RecommendationApiService {
     private val client = HttpClient(Android) {
@@ -41,6 +66,15 @@ class RecommendationApiService {
                 contentType(ContentType.Application.Json)
                 setBody(request)
             }.body<RecommendationApiResponse>()
+        }
+    }
+
+    suspend fun analyzeRoom(imageUrl: String): Result<AnalyzeRoomResponse> {
+        return runCatching {
+            client.post("$baseUrl/analyze-room") {
+                contentType(ContentType.Application.Json)
+                setBody(AnalyzeRoomRequest(imageUrl))
+            }.body<AnalyzeRoomResponse>()
         }
     }
 }

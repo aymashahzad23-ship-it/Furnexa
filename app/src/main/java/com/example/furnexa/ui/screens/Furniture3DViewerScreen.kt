@@ -3,9 +3,13 @@ package com.example.furnexa.ui.screens
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import android.view.ViewGroup
+import android.webkit.ConsoleMessage
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -47,6 +51,10 @@ fun Furniture3DViewerScreen(
 ) {
     var isLoading by remember { mutableStateOf(true) }
     var hasError by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    // Use exact modelUrl without silent hacks
+    val exactUrl = remember(modelUrl) { modelUrl.trim() }
 
     Scaffold(
         topBar = {
@@ -72,7 +80,7 @@ fun Furniture3DViewerScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            if (modelUrl.isBlank()) {
+            if (exactUrl.isBlank()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
@@ -105,11 +113,39 @@ fun Furniture3DViewerScreen(
                                 domStorageEnabled = true
                                 loadWithOverviewMode = true
                                 useWideViewPort = true
+                                allowFileAccess = true
+                                allowContentAccess = true
+                                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                             }
+
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                                    consoleMessage?.let {
+                                        val msg = it.message()
+                                        Log.d(
+                                            "FURNEXA_3D_CONSOLE",
+                                            "JS Console: $msg (Line ${it.lineNumber()} of ${it.sourceId()})"
+                                        )
+                                        if (msg.contains("MODEL_ERROR")) {
+                                            hasError = true
+                                            errorMessage = msg
+                                            isLoading = false
+                                        } else if (msg.contains("MODEL_LOADED")) {
+                                            isLoading = false
+                                            hasError = false
+                                        }
+                                    }
+                                    return true
+                                }
+                            }
+
                             webViewClient = object : WebViewClient() {
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     super.onPageFinished(view, url)
-                                    isLoading = false
+                                    Log.d(
+                                        "FURNEXA_3D_WEB",
+                                        "Page finished loading for URL: $exactUrl"
+                                    )
                                 }
 
                                 override fun onReceivedError(
@@ -119,8 +155,13 @@ fun Furniture3DViewerScreen(
                                 ) {
                                     if (request?.isForMainFrame == true) {
                                         super.onReceivedError(view, request, error)
+                                        Log.e(
+                                            "FURNEXA_3D_WEB",
+                                            "WebResourceError: ${error?.description} (Code ${error?.errorCode})"
+                                        )
                                         isLoading = false
                                         hasError = true
+                                        errorMessage = "HTTP Error: ${error?.description}"
                                     }
                                 }
 
@@ -195,7 +236,19 @@ fun Furniture3DViewerScreen(
                                     </style>
                                 </head>
                                 <body>
-                                    <model-viewer src="$modelUrl" alt="$furnitureName" auto-rotate camera-controls shadow-intensity="1" ar></model-viewer>
+                                    <model-viewer id="viewer" src="$exactUrl" alt="$furnitureName" auto-rotate camera-controls shadow-intensity="1" ar></model-viewer>
+                                    <script>
+                                        const viewer = document.getElementById('viewer');
+                                        viewer.addEventListener('load', () => {
+                                            console.log("MODEL_LOADED: $exactUrl");
+                                        });
+                                        viewer.addEventListener('error', (event) => {
+                                            console.error("MODEL_ERROR: " + JSON.stringify(event.detail));
+                                        });
+                                        viewer.addEventListener('progress', (event) => {
+                                            console.log("MODEL_PROGRESS: " + event.detail.totalProgress);
+                                        });
+                                    </script>
                                 </body>
                                 </html>
                             """.trimIndent()
@@ -229,11 +282,13 @@ fun Furniture3DViewerScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = "Failed to load 3D model viewer.",
+                                    text = "Failed to load 3D model: ${errorMessage ?: "Unknown error"}",
                                     color = MaterialTheme.colorScheme.onErrorContainer
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
-                                Button(onClick = { isLoading = true; hasError = false }) {
+                                Button(onClick = {
+                                    isLoading = true; hasError = false; errorMessage = null
+                                }) {
                                     Text("Retry")
                                 }
                             }

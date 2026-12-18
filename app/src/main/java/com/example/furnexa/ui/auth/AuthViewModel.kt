@@ -208,6 +208,11 @@ class AuthViewModel(
 
     fun signOut() {
         Log.d("FURNEXA_AUTH", "Sign-out requested")
+        if (_authState.value is AuthState.Guest) {
+            _authState.value = AuthState.Unauthenticated
+            _uiState.value = AuthUiState.Idle
+            return
+        }
         viewModelScope.launch {
             _authState.value = AuthState.Loading
             _uiState.value = AuthUiState.Loading
@@ -238,5 +243,10 @@ class AuthViewModel(
 
     fun clearUiState() {
         _uiState.value = AuthUiState.Idle
+    }
+
+    fun signInAsGuest() {
+        Log.d("FURNEXA_AUTH", "User continuing as guest")
+        _authState.value = AuthState.Guest
     }
 }

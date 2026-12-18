@@ -26,7 +26,7 @@ class FurnitureRepository {
 
     suspend fun getFurnitureList(): Result<List<Furniture>> {
         return runCatching {
-            postgrest.select().decodeList<Furniture>()
+            postgrest.select().decodeList<Furniture>().distinctBy { it.id }
         }
     }
 
